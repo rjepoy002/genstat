@@ -4,6 +4,12 @@ declare(strict_types=1);
 function ui_icon(string $name): string {
  $paths=[
   'bolt'=>'M13 2 4 14h7l-1 8 10-12h-7l1-8Z',
+  'calendar'=>'M4 6h16v15H4zM8 3v6m8-6v6M4 11h16',
+  'users'=>'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-4M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7-8a4 4 0 0 1 0 8',
+  'file-check'=>'M14 3H5v18h14V8l-5-5Zm0 0v5h5m-11 6 3 3 5-5',
+  'file-minus'=>'M14 3H5v18h14V8l-5-5Zm0 0v5h5M8 14h8',
+  'close'=>'m6 6 12 12M18 6 6 18',
+  'info'=>'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 11v6m0-10h.01',
   'open'=>'M3 7h6l2 3h10l-3 10H3V7Zm0 0V4h6l2 3h8v3',
   'save'=>'M5 3h12l4 4v14H3V3h2Zm2 0v6h10V3M7 21v-8h10v8',
   'export'=>'M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6',

@@ -20,6 +20,7 @@ $source=strtr($source,[
  'coop_read_settings('=>'fixture_settings(',
  "qs_db('writer')"=>'fixture_writer()',
  'coop_registered_month('=>'fixture_billing(',
+ 'coop_registered_areas('=>'fixture_areas(',
 ]);
 file_put_contents($root.'/lib/coop-summary.php',$source);
 require $root.'/lib/coop-summary.php';
@@ -36,6 +37,7 @@ function fixture_sql_preview(array $layout,bool $onlyTotal,bool $strict): array 
 function fixture_secret_location(): array {return ['fixture','fixture'];}
 function fixture_settings(string $path,string $key): array {return ['connection'=>['type'=>'https']];}
 function fixture_writer(): object {return new class {function close(): void {}};}
+function fixture_areas(): array {return [1=>['name'=>'Main'],4=>['name'=>'Araceli'],20=>['name'=>'Dumaran']];}
 function fixture_billing(object $db,array $connection,string $month,bool $verifyEmpty,bool $persist): array {
  if($month!==($GLOBALS['fixtureMonth']??MONTH))throw new LogicException('Unexpected request month.');
  return [$GLOBALS['fixtureAccounts'],false,$GLOBALS['fixtureBillingFailed']??false];
@@ -47,7 +49,7 @@ function same(string $id,mixed $actual,mixed $expected): void {
  echo 'PASS '.$id.' '.json_encode($actual,JSON_THROW_ON_ERROR).PHP_EOL;
 }
 function account(int $area,string $code,?string $amount,string $billing='',string $status=''): array {
- return ['GenstatAreaID'=>$area,'AcctCode'=>$code,'AcctNo'=>'number-'.$code,'kwh'=>$amount,
+ return ['ID'=>$code,'GenstatAreaID'=>$area,'AcctCode'=>$code,'AcctNo'=>'number-'.$code,'kwh'=>$amount,
   'status'=>$status,'billingStatus'=>$billing,'billingMonth'=>$amount===null?null:MONTH,
   'allowBillingFallback'=>true];
 }

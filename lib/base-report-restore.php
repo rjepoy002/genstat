@@ -110,7 +110,10 @@ function base_report_restore(array $layout,array $draft,array $current,bool $und
     $context=array_replace($context,['manual'=>$manual,'preview'=>$next['preview'],'total'=>$next['total']]);
     if($sql!==null)$context=array_replace($context,['sqlTargets'=>$working['sqlManualTargets'],
      'configuredRows'=>$sql['configuredRows'],'coopSyncWarning'=>null]);
-    if($sql!==null&&$sql['coopHistory']!==null)$context['coopDiagnostics']=$sql['coopDiagnostics'];
+    if($sql!==null&&$sql['coopHistory']!==null){
+     $context['coopDiagnostics']=$sql['coopDiagnostics'];
+     $context['coopMonitoring']=$sql['coopMonitoring']??null;
+    }
    }
    return ['json'=>$json,'affected'=>$affected,'recovery'=>$recovery,'targets'=>$working['sqlManualTargets']??[],'context'=>$context,'workingRevision'=>$state['revision']??null,'formulas'=>$next['formulas'],'replacements'=>$next['sqlReplacements']];
   });

@@ -60,7 +60,7 @@ function monthly_snapshot_draft(array $layout,?array $snapshot): array {
 function monthly_snapshot_context(array $layout,array $sql,?array $recovery=null): array {
  return ['preview'=>$sql['values'],'total'=>$sql['total'],'sqlTargets'=>$sql['sqlTargets'],
    'configuredRows'=>$sql['configuredRows'],'coopSyncWarning'=>$sql['coopSyncWarning'],
-   'coopDiagnostics'=>$sql['coopDiagnostics'],
+   'coopDiagnostics'=>$sql['coopDiagnostics'],'coopMonitoring'=>$sql['coopMonitoring']??null,
   'manual'=>base_sql_manual_state($layout),'recovery'=>$recovery??base_report_recovery_state($layout)];
 }
 

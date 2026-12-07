@@ -496,6 +496,7 @@
    if(selected&&!editingRef)select(selected);
    statusDetail.classList.remove('error');
    if(result.changed){if(data.savedAt)dirty=true;workingModified=true;statusDetail.textContent='';renderReportStatus();}
+   if(result.changed)window.dispatchEvent(new Event('genstat-coop-context'));
   }).catch(error=>{
    if(action==='edit-sql-manual'&&pendingManual.get(ref)===extra.content)failedEdits.set(ref,extra.content);
    const input=table.querySelector(`td[data-ref="${ref}"] input[data-ref]`);
@@ -625,6 +626,7 @@
    data.workingId=result.workingId;
    data.snapshotRevision=result.snapshotRevision;
    data.savedAt=result.savedAt;
+   window.dispatchEvent(new Event('genstat-coop-context'));
    saveFailed=false;
    if(version===sequence){dirty=false;workingModified=false;pendingInput=false;}
   }).catch(e=>{saveFailed=true;statusDetail.textContent='Save failed. '+e.message;statusDetail.classList.add('error');});
@@ -661,6 +663,7 @@
    for(const key of ['total','sqlTargets','configuredRows','previewToken','coopSyncWarning','coopDiagnostics'])data[key]=result[key];
    applyManualState(result);
    displayCoopSync();sqlIndicators();renderCalculation(result,true,true);
+   window.dispatchEvent(new Event('genstat-coop-context'));
    if(selected&&!editingRef)select(selected);
   }).catch(()=>{
    coopSyncStatus.textContent='COOP sync failed. Last displayed values were kept.';
@@ -701,6 +704,7 @@
       data.configuredRows=calculation.configuredRows??data.configuredRows;
       if(Object.hasOwn(calculation,'coopSyncWarning')){
        data.coopSyncWarning=calculation.coopSyncWarning;data.coopDiagnostics=calculation.coopDiagnostics;displayCoopSync();
+       window.dispatchEvent(new Event('genstat-coop-context'));
       }
       renderCalculation(calculation,true);if(selected)select(selected);
       if(soldTotalUnavailable())statusDetail.textContent='Total KWH Sold is unavailable.';
@@ -735,6 +739,7 @@
    if(result.month!==data.month||!result.calculation?.cells||!result.values||!result.formulas||!result.sqlReplacements||!result.sqlSources||!result.preview||!result.total||(!undo&&!result.sqlTargets))throw Error('The restoration response is incomplete.');
    const {calculation,undoToken,restoredSqlCells,...state}=result;
    Object.assign(data,state);
+   window.dispatchEvent(new Event('genstat-coop-context'));
    displayCoopSync();
    dirty=Boolean(data.savedAt);calculationFailed=false;
    setRestoreRecovery(undoToken?{token:undoToken}:null);
@@ -807,6 +812,7 @@
   if(!target||target===data.month||saving||exporting||settings.open){syncSelectors(data.month);return;}
   if((dirty||failedEdits.size)&&!await confirmAction('Discard unsaved report changes and switch reporting periods?')){syncSelectors(data.month);return;}
   const version=++loadSequence;
+  window.dispatchEvent(new Event('genstat-period-loading'));
   clearFormulaReferences();
   retry.hidden=true;syncSelectors(target);setLoading(true,target);
   try{

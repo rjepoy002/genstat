@@ -1,3 +1,4 @@
+<?php require_once __DIR__.'/report-modal-buttons.php'; ?>
 <dialog id="recovered-sales" class="fixed inset-0 m-auto max-h-[92dvh] w-[min(980px,94vw)] overflow-hidden rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-black/60 dark:border-gs-border dark:bg-gs-surface dark:text-gs-text" aria-labelledby="recovered-sales-title">
  <section class="flex max-h-[90dvh] flex-col">
   <div class="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 dark:border-gs-border">
@@ -5,7 +6,7 @@
     <h2 id="recovered-sales-title" class="m-0 text-lg font-semibold" tabindex="-1">Recovered Sales</h2>
     <p class="my-1 text-sm" id="recovered-sales-period"></p>
    </div>
-   <button type="button" class="report-icon inline-flex h-9 w-9 items-center justify-center rounded-md p-0! hover:bg-slate-100! dark:hover:bg-[var(--gs-hover)]! text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50" aria-label="Close Recovered Sales" data-close-recovered>
+   <button type="button" class="<?=REPORT_MODAL_ICON_BUTTON?>" aria-label="Close Recovered Sales" data-close-recovered>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
    </button>
   </div>
@@ -30,11 +31,11 @@
      </table>
     </div>
     <p id="recovered-sales-empty" class="my-3">No recovered sales entries for this month.</p>
-    <button type="button" id="recovered-sales-add" class="mt-3 h-9 rounded-md border border-slate-300 px-4! hover:bg-slate-100! dark:border-gs-border dark:hover:bg-[var(--gs-hover)]! text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50">Add Row</button>
+   <button type="button" id="recovered-sales-add" class="mt-3 <?=REPORT_MODAL_SECONDARY_BUTTON?>">Add Row</button>
    </fieldset>
   </div>
   <div class="flex shrink-0 justify-end gap-2 border-t border-slate-200 px-5 py-3 dark:border-gs-border">
-   <button type="button" data-close-recovered class="h-9 rounded-md border border-slate-300 px-4! hover:bg-slate-100! dark:border-gs-border dark:hover:bg-[var(--gs-hover)]! text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50">Cancel</button>
+   <button type="button" data-close-recovered class="<?=REPORT_MODAL_SECONDARY_BUTTON?>">Cancel</button>
    <button type="button" id="recovered-sales-save" class="h-9 rounded-md border-transparent! bg-blue-700! dark:bg-[var(--gs-sql-bg)]! dark:text-gs-text! dark:enabled:hover:bg-[var(--gs-total-bg)]! dark:disabled:bg-[var(--gs-header)]! dark:disabled:text-[var(--gs-text-muted)]! px-4! text-white! enabled:hover:bg-blue-800! text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50" disabled>Save Changes</button>
   </div>
  </section>

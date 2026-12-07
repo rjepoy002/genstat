@@ -25,7 +25,7 @@ body>header .report-toolbar{max-width:100%;flex-wrap:wrap}
 .report-toolbar-divider{flex:none;width:1px;height:24px;margin-inline:2px;background:#e2e8f0}
 .report-toolbar #report-export{background:#ecfdf3;border-color:#bbdfcb;color:#166534}
 .report-toolbar #report-export:hover:not(:disabled){background:#dcf6e7;color:#14532d}
-.report-toolbar :is(#save,#recovered-sales-open){border-color:transparent}
+.report-toolbar :is(#save,#recovered-sales-open,#coop-monitoring-open){border-color:transparent}
 @media(max-width:390px){
  .report-toolbar :is(#save,#report-export){width:36px;padding:0}
  .report-toolbar :is(#save,#report-export) .report-action-label{display:none}
@@ -120,7 +120,7 @@ html.dark :is(.report-toolbar,.formula-bar) .report-icon:disabled,html.dark butt
 html.dark .report-toolbar-divider{background:var(--gs-border)}
 html.dark .report-toolbar #report-export{background:#173a2a;border-color:#315242;color:#b3dec2}
 html.dark .report-toolbar #report-export:hover:not(:disabled){background:#204a35;color:#d0efda}
-html.dark .report-toolbar :is(#save,#recovered-sales-open){border-color:transparent}
+html.dark .report-toolbar :is(#save,#recovered-sales-open,#coop-monitoring-open){border-color:transparent}
 html.dark .report-status-icon{color:#94a3b8}
 html.dark [data-state="saved"] .report-status-icon,html.dark #report-period-status[data-state="saved"]{color:#86cf9e}
 html.dark [data-state="pending"] .report-status-icon,html.dark #report-period-status[data-state="pending"]{color:#fbbf24}
@@ -165,6 +165,23 @@ html.dark #genstat-report-table :is(tr:has(td.selected)>td,td[data-active-column
  box-shadow:inset 0 0 0 999px rgb(203 213 225 / .035);
 }
 html.dark :is(.report-toolbar,.formula-bar) .report-icon:focus-visible{outline-color:var(--gs-selection)}
+
+/* Keep the report's global spreadsheet rules out of the COOP data table. */
+#coop-monitoring [hidden]{display:none}
+#coop-monitoring input::-webkit-search-cancel-button{appearance:none}
+#coop-monitoring table tr{height:36px}
+#coop-monitoring :is(th,td){
+ padding:10px 13px!important;height:auto;line-height:1.35;white-space:normal!important;
+ background:transparent;color:inherit;font-family:inherit!important;
+ border:0!important;border-bottom:1px solid #e2e8f0!important;text-align:left!important;overflow-wrap:anywhere
+}
+html.dark #coop-monitoring :is(th,td){border-bottom-color:var(--gs-border)!important}
+#coop-monitoring th{position:sticky;top:0;z-index:1;font-weight:600}
+#coop-monitoring :is(th,td):first-child{white-space:nowrap!important}
+#coop-monitoring :is(th,td):nth-child(4){text-align:right!important;font-variant-numeric:tabular-nums;white-space:nowrap!important}
+#coop-monitoring td:nth-child(4){overflow-x:auto}
+#coop-monitoring tbody tr:last-child td{border-bottom:0!important}
+
 html.dark #genstat-report-table :is(th[data-active-coordinate],tr:has(td.selected)>th.excel-row-heading){--gs-coordinate-bg:var(--gs-hover)}
 .appearance-preview[data-theme="dark"]{background:var(--gs-surface);color:var(--gs-text)}
 .appearance-preview[data-theme="light"]{color:#24394e}

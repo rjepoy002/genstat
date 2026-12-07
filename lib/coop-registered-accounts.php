@@ -58,6 +58,7 @@ function coop_resolve_registered_accounts(mysqli $db,array $matches,bool $persis
   foreach($accounts as &$row){
    $match=$matches[$row['AcctCode']]??['status'=>'Unable to retrieve data'];
    if($row['AcctNo']===null||$row['AcctNo']===($match['AcctNo']??null)||($match['status']??null)==='Unable to retrieve data')continue;
+   $row['registeredName']=$row['AccountName'];
    $db->execute_query('UPDATE coop_registered_accounts SET AcctNo=NULL,AccountName=NULL WHERE ID=?',[$row['ID']]);
    $row['AcctNo']=$row['AccountName']=null;
    $changed=true;
@@ -212,6 +213,9 @@ function coop_registered_month(mysqli $db,?array $connection,string $month,bool 
   };
   $account['billingMonth']=$https?($matched['billingMonth']??null):($account['kwh']===null?null:$month);
   if(isset($matched['failureReason']))$account['failureReason']=$matched['failureReason'];
+  if(!$https&&$account['billingStatus']==='Incomplete billing data'&&
+     (int)($bills[$account['AcctNo']]['records']??0)>1)
+   $account['failureReason']='Duplicate billing records.';
   $account['allowBillingFallback']=($matched['allowBillingFallback']??true)&&!$invalidSource;
   if($invalidSource)$account['failureReason']='Invalid COOP billing source.';
  }
