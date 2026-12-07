@@ -59,13 +59,17 @@ function monthly_snapshot_draft(array $layout,?array $snapshot): array {
 
 function monthly_snapshot_context(array $layout,array $sql,?array $recovery=null): array {
  return ['preview'=>$sql['values'],'total'=>$sql['total'],'sqlTargets'=>$sql['sqlTargets'],
-  'configuredRows'=>$sql['configuredRows'],'coopSyncWarning'=>$sql['coopSyncWarning'],
+   'configuredRows'=>$sql['configuredRows'],'coopSyncWarning'=>$sql['coopSyncWarning'],
+   'coopDiagnostics'=>$sql['coopDiagnostics'],
   'manual'=>base_sql_manual_state($layout),'recovery'=>$recovery??base_report_recovery_state($layout)];
 }
 
-function monthly_snapshot_layout(array $layout,array $context): array {
+function monthly_snapshot_layout(array $layout,array $context,bool $saved=false): array {
  return array_replace($layout,['sqlManualTargets'=>$context['sqlTargets'],
-  'sqlManualState'=>$context['manual'],'recoveryState'=>$context['recovery']]);
+   'sqlManualState'=>$context['manual'],'recoveryState'=>$context['recovery'],
+   'legacyCoopSnapshot'=>$saved&&!array_key_exists('coopDiagnostics',$context),
+   'coopTotals'=>array_intersect_key($context['total'],
+    array_filter($context['sqlTargets'],fn($source)=>$source==='coop-registered-accounts'))]);
 }
 
 function monthly_snapshot_calculation(array $calculation): array {

@@ -649,7 +649,7 @@
   coopSyncStatus.textContent=data.coopSyncWarning??'';
  }
  function soldTotalUnavailable(){
-  return Object.entries(data.total).some(([ref,value])=>value===null&&!manual(ref)&&data.sqlLatest[ref]==null);
+  return Object.entries(data.total).some(([ref,value])=>data.metadata[ref]?.row===18&&value===null&&!manual(ref)&&data.sqlLatest[ref]==null);
  }
  function refreshCoop(){
   if(data.savedAt)return Promise.resolve();
@@ -658,7 +658,7 @@
    if(month!==data.month)return;
    const result=await request('calculate',{refreshTotal:true});
    if(month!==data.month)return;
-   for(const key of ['total','sqlTargets','configuredRows','previewToken','coopSyncWarning'])data[key]=result[key];
+   for(const key of ['total','sqlTargets','configuredRows','previewToken','coopSyncWarning','coopDiagnostics'])data[key]=result[key];
    applyManualState(result);
    displayCoopSync();sqlIndicators();renderCalculation(result,true,true);
    if(selected&&!editingRef)select(selected);
@@ -699,7 +699,9 @@
       data.total=calculation.total;data.previewToken=calculation.previewToken;
       data.sqlTargets=calculation.sqlTargets??data.sqlTargets;sqlIndicators();
       data.configuredRows=calculation.configuredRows??data.configuredRows;
-      if(Object.hasOwn(calculation,'coopSyncWarning')){data.coopSyncWarning=calculation.coopSyncWarning;displayCoopSync();}
+      if(Object.hasOwn(calculation,'coopSyncWarning')){
+       data.coopSyncWarning=calculation.coopSyncWarning;data.coopDiagnostics=calculation.coopDiagnostics;displayCoopSync();
+      }
       renderCalculation(calculation,true);if(selected)select(selected);
       if(soldTotalUnavailable())statusDetail.textContent='Total KWH Sold is unavailable.';
      }

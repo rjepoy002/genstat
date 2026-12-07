@@ -41,6 +41,7 @@ function coop_https_request(array $connection, ?array $body = null): array
         $item = ['AcctCode'=>$code,'AcctNo'=>$number,'AccountName'=>$name,'status'=>$lookup && $number !== null ? 'found' : $status];
         if (!$lookup) {
             $item['KWH'] = $kwh;
+            $item['BillMonth'] = $kwh===null?null:$month;
         }
         $items[] = $item;
     }

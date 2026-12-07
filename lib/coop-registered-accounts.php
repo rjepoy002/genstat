@@ -193,13 +193,14 @@ function coop_registered_amount(?array $bill): array {
 function coop_registered_month(mysqli $db,?array $connection,string $month,bool $verifyEmpty=false,bool $persistResolution=true): array {
  $codes=array_column($db->query('SELECT AcctCode FROM coop_registered_accounts')->fetch_all(MYSQLI_ASSOC),'AcctCode');
  $https=($connection['type']??null)==='https';
- $failed=false;$bills=[];
+ $failed=false;$bills=[];$invalidSource=false;
  if($https)[$matches,$failed]=coop_https_month($connection,$codes,$month);
  else $matches=coop_lookup_accounts($connection,$codes);
  [$accounts,$changed]=coop_resolve_registered_accounts($db,$matches,$persistResolution);
  if(!$https){
   try{$bills=coop_registered_billing($connection,coop_registered_active_numbers($accounts),$month,$verifyEmpty);}
-  catch(PDOException|DomainException){$failed=true;}
+   catch(PDOException){$failed=true;}
+   catch(DomainException){$failed=true;$invalidSource=$connection!==null;}
  }
  foreach($accounts as &$account){
   $matched=$matches[$account['AcctCode']]??[];
@@ -209,6 +210,10 @@ function coop_registered_month(mysqli $db,?array $connection,string $month,bool 
    $failed=>[null,'Unable to retrieve data'],
    default=>coop_registered_amount($bills[$account['AcctNo']]??null),
   };
+  $account['billingMonth']=$https?($matched['billingMonth']??null):($account['kwh']===null?null:$month);
+  if(isset($matched['failureReason']))$account['failureReason']=$matched['failureReason'];
+  $account['allowBillingFallback']=($matched['allowBillingFallback']??true)&&!$invalidSource;
+  if($invalidSource)$account['failureReason']='Invalid COOP billing source.';
  }
  unset($account);
  return [$accounts,$changed,$failed||in_array('Unable to retrieve data',array_column($accounts,'status'),true)];
@@ -242,7 +247,9 @@ function coop_registered_view(mysqli $db,array $areas,?array $connection,string 
   if(++$group['count']===1)$group['total']=null;
   $amount=$entry['kwh'];$status=$entry['billingStatus'];
   $amounts[$entry['ID']]=[$key,$amount,$status];
-  if($amount===null)$group['incomplete']++;
+  if($amount===null){
+   if($status!=='No billing record')$group['incomplete']++;
+  }
   else{
    $total=$group['total']??'0.00';
    $scale=max(strlen(explode('.',$amount,2)[1]??''),strlen(explode('.',$total,2)[1]??''));
@@ -250,6 +257,8 @@ function coop_registered_view(mysqli $db,array $areas,?array $connection,string 
   }
   unset($group);
  }
+ foreach($areas as &$group)if($group['total']===null&&$group['incomplete']===0)$group['total']='0.00';
+ unset($group);
  foreach($rows as &$row){
   [$number,$amount,$status]=$amounts[$row['ID']]??[null,null,'Unable to retrieve data'];
   [$row['kwh'],$row['status']]=$row['AcctNo']===$number?[$amount,$status]:[null,'Unable to retrieve data'];

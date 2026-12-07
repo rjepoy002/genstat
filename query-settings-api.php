@@ -13,6 +13,8 @@ try{
  $month=qs_select_month(qs_available_months(),$body['month']);$l=base_report_layout();$l['reportMonth']=$month;$s=$l['sheets'][0];if(!hash_equals($l['sha256'],(string)($body['hash']??'')))throw new QuerySettingsError('Source template changed. Reload before continuing.');
  $action=$body['action']??'';
  $snapshot=monthly_snapshot_read($month,$l);
+ try{$l['coopAreaTargets']=coop_summary_targets($l);}catch(DomainException){$l['coopAreaTargets']=[];}
+ $coopRefs=array_fill_keys(array_values($l['coopAreaTargets']),true);
  $draft=monthly_snapshot_draft($l,$snapshot);
  $captured=null;
  $workingId=$body['workingId']??null;
@@ -22,8 +24,7 @@ try{
   if(($body['snapshotRevision']??null)!==$snapshot['revision']||($workingReport['revision']??null)!==$snapshot['revision'])
    throw new QuerySettingsError('The saved month changed. Reopen it before continuing.');
   $captured=$workingReport['context'];
-  try{$l['coopAreaTargets']=coop_summary_targets($l);}catch(DomainException){$l['coopAreaTargets']=[];}
-  $l=monthly_snapshot_layout($l,$captured);
+  $l=monthly_snapshot_layout($l,$captured,true);
  }
  if(($body['revision']??null)!==$draft['revision'])throw new QuerySettingsError('The saved draft changed. Reload before continuing.');
  $db=qs_db('writer');try{$records=qs_load($db);}finally{$db->close();}
@@ -120,7 +121,8 @@ try{
        (!is_string($body['previewToken']??null)||!hash_equals(qs_period_preview_token($l,$preview,$total),$body['previewToken']))))
       throw new QuerySettingsError('The report preview changed. Reload the reporting period.');
      if(sql_replacement_row_approved($l,$key)){
-      $otherTotals=$captured===null?[]:array_diff_key($total,array_filter($captured['sqlTargets'],fn($source)=>$source===$key));
+      $otherTotals=$captured===null?array_intersect_key($total,$coopRefs):
+       array_diff_key($total,array_filter($captured['sqlTargets'],fn($source)=>$source===$key));
       $total=array_column($matched['changes'],'value','ref')+$otherTotals;
      }
      // Validate the entire working result before touching configuration/history.
@@ -136,7 +138,10 @@ try{
      $owner=qs_owner_hash($l);$source=$l['sha256'];$revision=(int)$draft['revision'];$outputHash=qs_overlay_hash($values,$formulas,$replacements);$baselineHash=qs_overlay_hash($draft['values']??[],$draft['formulas']??[],(array)($draft['sqlReplacements']??[]));$configHash=qs_config_hash($config);$recordHash=qs_stable_hash($record);$json=json_encode($out,JSON_THROW_ON_ERROR);$now=gmdate('Y-m-d H:i:s');
      $stmt=$db->prepare('INSERT INTO genstat_query_apply_operations(operation_id,owner_hash,template_row_key,source_hash,draft_revision,input_hash,output_hash,baseline_hash,config_hash,record_hash,area_hash,response_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)');$stmt->bind_param('ssssissssssss',$operationId,$owner,$key,$source,$revision,$overlayHash,$outputHash,$baselineHash,$configHash,$recordHash,$areaHash,$json,$now);$stmt->execute();$db->commit();
      $_SESSION['baseSqlManualTargets'][base_report_scope($l)]=$working['sqlManualTargets'];
-     if($captured===null)$out+=base_sql_manual_public($l,base_sql_manual_cache($l,$fresh,array_fill_keys(array_keys($fresh),$key)));
+     if($captured===null){
+      $l['coopTotals']=array_intersect_key($total,$coopRefs);
+      $out+=base_sql_manual_public($l,base_sql_manual_cache($l,$fresh,array_fill_keys(array_keys($fresh),$key)));
+     }
      foreach($replacements as $ref=>$replacement){$_SESSION['sqlReplacementGrants'][$replacement['signature']]=true;unset($_SESSION['baseUnlocked'][base_report_scope($l)][$ref]);}unset($_SESSION['queryTest']);
     }
    }catch(Throwable $e){try{$db->rollback();}catch(Throwable $ignored){}error_log('GENSTAT Apply & Save could not be confirmed; operation '.(preg_match('/^[a-f0-9]{48}$/D',$operationId)?$operationId:'invalid').'; '.get_class($e));throw $e;}finally{$db->close();}
@@ -155,7 +160,7 @@ try{
     $value=$total[$ref]??$replacements[$ref]['value']??$values[$ref]??null;
     if(base_sql_manual_number($value))$captured['manual']['latest'][$ref]=['value'=>$value,'source'=>$source];
    }
-   $l=monthly_snapshot_layout($l,$captured);
+   $l=monthly_snapshot_layout($l,$captured,true);
    $out['previewContext']['sqlTargets']=(object)$captured['sqlTargets'];
    $out['calculation']=base_report_calculate($l,$values+$preview,(array)$out['formulas'],$replacements,$total);
    $out+=base_sql_manual_public($l,$captured['manual']);
@@ -165,9 +170,14 @@ try{
    $scope=base_report_scope($l);
    $coopTargets=array_filter($_SESSION['baseSqlManualTargets'][$scope]??[],fn($source)=>$source==='coop-registered-accounts');
    $l['sqlManualTargets']=$coopTargets+(array)($context['sqlTargets']??[]);
+   $preview=(array)($context['preview']??[]);
+   $total=array_intersect_key($workingReport['context']['total']??[],$coopRefs)+(array)($context['total']??[]);
+   $l['coopTotals']=array_intersect_key($total,$coopRefs);
+   $out['previewContext']['total']=(object)$total;
+   $out['previewContext']['previewToken']=qs_period_preview_token($l,$preview,$total);
    $_SESSION['baseSqlManualTargets'][$scope]=$l['sqlManualTargets'];
-   $out['calculation']=base_report_calculate($l,(array)$out['values']+(array)($context['preview']??[]),
-    (array)$out['formulas'],(array)$out['sqlReplacements'],(array)($context['total']??[]));
+   $out['calculation']=base_report_calculate($l,(array)$out['values']+$preview,
+    (array)$out['formulas'],(array)$out['sqlReplacements'],$total);
   }
   if($captured===null&&$workingReport!==null){
    $workingContext=$workingReport['context'];

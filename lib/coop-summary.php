@@ -29,28 +29,64 @@ function coop_summary_targets(array $layout): array {
  return $targets;
 }
 
-function coop_summary_values(array $targets,array $accounts,array $previous,array $previousNumbers): array {
+function coop_summary_values(array $targets,array $accounts,array $previous,array $previousNumbers,string $month): array {
  $totals=array_fill_keys(array_values($targets),'0.00');$incomplete=[];
- $activeNumbers=[];$unknownNumbers=[];
+ $numbers=[];$unverified=[];$retrievalOnly=[];$fallback=[];$diagnostics=[];
+ foreach($totals as $ref=>$_)$diagnostics[$ref]=[
+  'totalAccounts'=>0,'validBillingAccounts'=>0,'zeroBillingAccounts'=>0,
+  'missingBillingAccounts'=>0,'inactiveAccounts'=>0,'failedAccounts'=>0,'failures'=>[],
+ ];
  foreach($accounts as $account){
   $ref=$targets[$account['GenstatAreaID']]??null;
   if(!$ref)throw new DomainException('A registered area has no COOP summary mapping.');
-  if($account['status']==='No active account')continue;
-  $number=$account['AcctNo'];
-  if($account['status']==='')$activeNumbers[$ref][]=$number;
-  if($account['status']==='Unable to retrieve data'&&$number!==null)$unknownNumbers[$ref][]=$number;
+  $diagnostics[$ref]['totalAccounts']++;
+  $status=$account['status'];
+  $billingStatus=$account['billingStatus'];
   $amount=$account['kwh'];
-  if($amount===null){$incomplete[$ref]=true;continue;}
+  $billingMonth=$account['billingMonth']??null;
+  if($status==='No active account'){
+   $diagnostics[$ref]['inactiveAccounts']++;
+   continue;
+  }
+  if(($status===''||$status==='Unable to retrieve data')&&$account['AcctNo']!==null)
+   $numbers[$ref][]=$account['AcctNo'];
+  $wrongMonth=$billingMonth!==null&&$billingMonth!==$month;
+  if(!$wrongMonth&&$status===''&&$amount===null&&$billingStatus==='No billing record'){
+   $diagnostics[$ref]['missingBillingAccounts']++;
+   continue;
+  }
+  if($wrongMonth||$status!==''||$billingStatus!==''||$amount===null){
+   $incomplete[$ref]=true;
+   $retrievalOnly[$ref]=($retrievalOnly[$ref]??true)&&!$wrongMonth&&
+    $billingStatus==='Unable to retrieve data'&&$account['allowBillingFallback'];
+   $reason=$wrongMonth?'Billing data belongs to a different reporting month.':
+    ($account['failureReason']??($billingStatus!==''?$billingStatus:'Invalid billing data.'));
+   $diagnostics[$ref]['failedAccounts']++;
+   $diagnostics[$ref]['failures'][$reason]=($diagnostics[$ref]['failures'][$reason]??0)+1;
+   continue;
+  }
+  $diagnostics[$ref]['validBillingAccounts']++;
+  if(bccomp($amount,'0.00',strlen(explode('.',$amount,2)[1]??''))===0)$diagnostics[$ref]['zeroBillingAccounts']++;
+  if($billingMonth===null)$unverified[$ref]=true;
   $scale=max(strlen(explode('.',$amount,2)[1]??''),strlen(explode('.',$totals[$ref],2)[1]??''));
   $totals[$ref]=bcadd($totals[$ref],$amount,$scale);
  }
  foreach($incomplete as $ref=>$_){
-  $eligible=[...($activeNumbers[$ref]??[]),...($unknownNumbers[$ref]??[])];
-  $canReuse=isset($previousNumbers[$ref])&&!array_diff($previousNumbers[$ref],$eligible);
-  $totals[$ref]=$canReuse?($previous[$ref]??null):null;
-  $activeNumbers[$ref]=$canReuse?$previousNumbers[$ref]:[];
+  $eligible=$numbers[$ref]??[];
+  $old=$previousNumbers[$ref]??[];
+  $canReuse=$retrievalOnly[$ref]&&$old&&isset($previous[$ref])&&
+   !array_diff($old,$eligible)&&!array_diff($eligible,$old);
+  $totals[$ref]=$canReuse?$previous[$ref]:null;
+  if($canReuse)$fallback[$ref]=$totals[$ref];
  }
- return [$totals,array_keys($incomplete),$activeNumbers];
+ $cacheable=array_diff_key($totals,$incomplete,$unverified)+$fallback;
+ foreach($diagnostics as $ref=>&$area){
+  $area['totalKwh']=$totals[$ref];
+  $area['calculationSuccessful']=!isset($incomplete[$ref]);
+  $area['fallbackUsed']=isset($fallback[$ref]);
+ }
+ unset($area);
+ return [$totals,array_keys($incomplete),array_intersect_key($numbers,$cacheable),$cacheable,$diagnostics];
 }
 
 /** Period-local overlay shared by worksheet rendering, calculation and export. */
@@ -58,53 +94,60 @@ function base_report_sql(array $layout,bool $onlyTotal=false,bool $strict=false)
  $beforeFetch=base_sql_manual_state($layout);
  $report=qs_period_preview($layout,$onlyTotal,$strict);
  $scope=base_report_scope($layout);
+ $month=base_report_month($layout);
  $entry=$strict?[]:($beforeFetch['coopHistory']??$_SESSION['coopSummary'][$scope]??[]);
- $cached=$entry['values']??[];
- $values=$cached;$warning=null;$fresh=[];$history=null;
+ $values=[];$warning=null;$history=null;$diagnostics=[];$targets=[];
  try{
   $source=null;
   try{
    [$path,$key]=coop_secret_location();
    $connection=coop_read_settings($path,$key)['connection'];
-   if($connection&&$connection['type']==='https')$source=coop_connection_id($connection,$key);
+   if($connection)$source=coop_connection_id($connection,$key);
   }catch(DomainException|JsonException $e){
    if($strict&&((isset($path)&&is_file($path))||getenv('GENSTAT_COOP_PHASE1_FILE')))
     throw $e;
    $connection=null;
   }
-  if($strict&&$connection===null)return $report+['coopSyncWarning'=>null,'coopHistory'=>null];
+  if($strict&&$connection===null)return $report+['coopSyncWarning'=>null,'coopHistory'=>null,'coopDiagnostics'=>null];
   $targets=$layout['coopAreaTargets']??coop_summary_targets($layout);
   if(!$targets)throw new DomainException('COOP summary area mapping requires review.');
   $db=qs_db('writer');
-  try{[$accounts,,$billingFailed]=coop_registered_month($db,$connection,base_report_month($layout),true,!$strict);}
+  try{[$accounts,,$billingFailed]=coop_registered_month($db,$connection,$month,true,!$strict);}
   finally{$db->close();}
   if($source!==null){
    $source=hash('sha256',serialize([$source,array_column($accounts,'AcctCode'),array_column($accounts,'GenstatAreaID')]));
   }
-  if(($entry['source']??null)!==$source){$cached=[];$entry=[];}
-  [$values,$incomplete,$numbers]=coop_summary_values($targets,$accounts,$cached,$entry['numbers']??[]);
-  $fresh=array_diff_key($values,array_fill_keys($incomplete,true));
-  if($billingFailed){
-   $warning='COOP sync failed. Check the connection and billing source.';
-   if($incomplete)$warning.=' Incomplete totals for '.implode(', ',$incomplete).'.';
-   $warning.=' Last valid values are used where available.';
-   if(!$accounts){$values=$cached;$fresh=[];}
-  }elseif($incomplete)$warning='COOP sync incomplete for '.implode(', ',$incomplete).'. Check account and billing statuses. Last valid values are used where available.';
-  // Preserve the last validated account set across browser sessions. The
-  // existing eligibility rules still exclude deactivated or replaced accounts.
-  $history=['values'=>$values,'numbers'=>$numbers,'source'=>$source];
-  if(!$accounts&&$billingFailed)$history=$entry;
+  if($source===null||($entry['source']??null)!==$source||($entry['reportMonth']??null)!==$month)$entry=[];
+  [$values,$incomplete,$numbers,$cacheable,$diagnostics]=coop_summary_values(
+   $targets,$accounts,$entry['values']??[],$entry['numbers']??[],$month);
+  if($billingFailed&&!$accounts){$values=[];$cacheable=[];$diagnostics=[];}
+  if($billingFailed||$incomplete){
+   $warning=$billingFailed?'COOP sync failed.':'COOP sync incomplete for '.implode(', ',$incomplete).'.';
+   $reasons=[];
+   foreach($diagnostics as $area)$reasons+=$area['failures'];
+   $warning.=$reasons?' '.implode(' ',array_map(fn($reason)=>rtrim($reason,'.').'.',array_keys($reasons))):
+    ' Check the connection and billing source.';
+   $fallbackCells=array_keys(array_filter($diagnostics,fn($area)=>$area['fallbackUsed']));
+   $unavailable=array_keys(array_filter($values,fn($value)=>$value===null));
+   if($fallbackCells)$warning.=' Using verified values for this reporting month in '.implode(', ',$fallbackCells).'.';
+   if($unavailable)$warning.=' COOP Consumption unavailable in '.implode(', ',$unavailable).'.';
+  }
+  $history=['values'=>$cacheable,'numbers'=>$numbers,'source'=>$source,'reportMonth'=>$month];
   if(!$strict)$_SESSION['coopSummary'][$scope]=$history;
  }catch(Throwable){
-  $warning='COOP sync failed. Check the connection, registry, and report mapping. Last valid values are used where available.';
+  $values=array_fill_keys(array_values($targets),null);
+  $warning='COOP sync failed. Check the connection, registry, and report mapping.';
  }
  if($strict&&$warning!==null)
-  throw new QuerySettingsError('COOP Consumption: '.str_replace(' Last valid values are used where available.','',$warning));
+  throw new QuerySettingsError('COOP Consumption: '.$warning);
  $available=array_filter($values,fn($value)=>$value!==null);
- $report['total']=$available+$report['total'];
+ $report['total']=$values+$report['total'];
  $report['sqlTargets']=array_fill_keys(array_keys($available),'coop-registered-accounts')+$report['sqlTargets'];
- if(!$strict)base_sql_manual_cache($layout,$fresh+$report['total']+$report['values'],
-  array_diff_key($report['sqlTargets'],array_fill_keys(array_keys($available),true))+
-  array_fill_keys(array_keys($fresh),'coop-registered-accounts'),$history,$beforeFetch);
- return $report+['coopSyncWarning'=>$warning,'coopHistory'=>$history];
+ if(!$strict){
+  $fallbackTargets=array_filter($diagnostics,fn($area)=>$area['fallbackUsed']);
+  base_sql_manual_cache($layout,$report['total']+$report['values'],
+   array_diff_key($report['sqlTargets'],$fallbackTargets),$history,$beforeFetch);
+ }
+ return $report+['coopSyncWarning'=>$warning,'coopHistory'=>$history,
+  'coopDiagnostics'=>['reportMonth'=>$month,'areas'=>$diagnostics]];
 }

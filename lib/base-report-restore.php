@@ -30,7 +30,9 @@ function base_report_restore(array $layout,array $draft,array $current,bool $und
      $existingCoop=array_filter($layout['sqlManualTargets']??[],fn($source)=>$source==='coop-registered-accounts');
      $next['total']+=array_intersect_key($current['total'],$existingCoop);
      $working['sqlManualTargets']+=$existingCoop;
-    }
+    }else $working['legacyCoopSnapshot']=false;
+    $working['coopTotals']=array_intersect_key($next['total'],
+     array_filter($working['sqlManualTargets'],fn($source)=>$source==='coop-registered-accounts'));
     foreach($sql['matchedRows'] as $row)foreach($row['changes'] as $ref=>$change){
      if(isset($affected[$ref]))throw new RuntimeException('Multiple saved configurations target '.$ref.'.');
      $affected[$ref]=$change['value'];
@@ -97,7 +99,8 @@ function base_report_restore(array $layout,array $draft,array $current,bool $und
     'previewToken'=>qs_period_preview_token($layout,$next['preview'],$next['total']),
     'undoToken'=>$token,'formulaAudit'=>base_report_formula_audit($layout,$saved),'restoredSqlCells'=>array_keys($affected),
    ];
-   if(!$undo)$response+=['sqlTargets'=>(object)$working['sqlManualTargets'],'configuredRows'=>$sql['configuredRows'],'coopSyncWarning'=>null];
+   if(!$undo)$response+=['sqlTargets'=>(object)$working['sqlManualTargets'],'configuredRows'=>$sql['configuredRows'],
+    'coopSyncWarning'=>null,'coopDiagnostics'=>$sql['coopDiagnostics']];
    $json=json_encode($response,JSON_THROW_ON_ERROR);
    $recovery=$token===null?null:['token'=>$token,'formulas'=>$undoFormulas,'revision'=>$revision,'restoredHash'=>qs_stable_hash($next)];
    if(!$workingOnly)atomic_file_write($path,json_bytes($saved));
@@ -107,6 +110,7 @@ function base_report_restore(array $layout,array $draft,array $current,bool $und
     $context=array_replace($context,['manual'=>$manual,'preview'=>$next['preview'],'total'=>$next['total']]);
     if($sql!==null)$context=array_replace($context,['sqlTargets'=>$working['sqlManualTargets'],
      'configuredRows'=>$sql['configuredRows'],'coopSyncWarning'=>null]);
+    if($sql!==null&&$sql['coopHistory']!==null)$context['coopDiagnostics']=$sql['coopDiagnostics'];
    }
    return ['json'=>$json,'affected'=>$affected,'recovery'=>$recovery,'targets'=>$working['sqlManualTargets']??[],'context'=>$context,'workingRevision'=>$state['revision']??null,'formulas'=>$next['formulas'],'replacements'=>$next['sqlReplacements']];
   });

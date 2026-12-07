@@ -152,7 +152,7 @@ function coopApiBilling(PDO $db, array $numbers, string $month): array
     }
     $slots = implode(',', array_fill(0, count($numbers), '?'));
     $query = $db->prepare("SELECT BINARY b.AcctNo AS identity, COUNT(*) AS records,
-        COUNT(b.KWH) AS validRecords, SUM(b.KWH) AS kwh
+        COUNT(b.KWH) AS validRecords, SUM(b.KWH) AS kwh, MIN(b.BillMonth) AS billingMonth
         FROM billhistory b WHERE b.BillMonth = ? AND b.AcctNo IN ($slots)
         AND BINARY b.AcctNo IN ($slots) AND EXISTS (
             SELECT 1 FROM master m WHERE m.AcctNo = b.AcctNo
@@ -243,8 +243,13 @@ try {
         foreach ($codes as $code) {
             $item = $accounts[$code];
             $item['KWH'] = null;
+            $item['BillMonth'] = null;
             if ($item['status'] === 'found') {
-                [$item['KWH'], $item['status']] = coopApiAmount($bills[$item['AcctNo']] ?? null);
+                $bill = $bills[$item['AcctNo']] ?? null;
+                [$item['KWH'], $item['status']] = coopApiAmount($bill);
+                if ($item['status'] === 'ok') {
+                    $item['BillMonth'] = $bill['billingMonth'];
+                }
             }
             $data[] = $item;
         }

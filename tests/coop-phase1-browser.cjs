@@ -166,7 +166,7 @@ const db=action=>execFileSync(php,[path.join(root,'tests/coop-phase1-fixture.php
   const registrations=(await api('accounts-list')).data;
   assert.equal(registrations.areas.length,20);
   assert.equal(registrations.areas.find(area=>area.id===firstArea).total,'12.35');
-  assert.equal(registrations.areas.find(area=>area.id===firstArea).incomplete,2);
+  assert.equal(registrations.areas.find(area=>area.id===firstArea).incomplete,1);
   assert.equal(registrations.rows.find(account=>account.AcctCode==='002').kwh,'0.00');
   assert.equal(registrations.rows.find(account=>account.AcctCode==='003').status,'Incomplete billing data');
   assert.match(registrations.rows.find(account=>account.AcctCode==='004').status,/No billing record/);
@@ -237,7 +237,8 @@ const db=action=>execFileSync(php,[path.join(root,'tests/coop-phase1-fixture.php
   assert.equal(julyPreview.total,'124.123456790');
   assert.equal(julyPreview.count,2);
   assert(julyPreview.rows.some(row=>row.includes('Narra')));
-  assert.deepEqual(await report(),before);
+  const afterPreview=await report();
+  assert.deepEqual({...afterPreview,workingId:before.workingId},before);
   await page.locator('#sql-settings-close').click();
   await page.locator('#report-month').selectOption('202608');
   await page.waitForFunction(()=>window.genstatReport.snapshot().month==='202608');
@@ -386,7 +387,7 @@ const db=action=>execFileSync(php,[path.join(root,'tests/coop-phase1-fixture.php
   assert.equal((await api('accounts-add',{code:'STILL-MISSING',area:cagayancillo})).status,200);
   await page.evaluate(()=>window.genstatReport.refreshCoop());
   assert.match(await page.locator('#coop-sync-status').textContent(),/COOP sync incomplete.*M26/);
-  assert.equal(await coopCell('M26').locator('.value').textContent(),'9.50');
+  assert.equal(await coopCell('M26').locator('.value').textContent(),'#N/A');
   db('deactivate-pending');
   await page.evaluate(()=>window.genstatReport.refreshCoop());
   assert.notEqual(await coopCell('M26').locator('.value').textContent(),'9.50');
@@ -463,6 +464,9 @@ const db=action=>execFileSync(php,[path.join(root,'tests/coop-phase1-fixture.php
   await management.getByLabel('COOP account code').fill('HTTP-EXTRA');
   await management.getByRole('button',{name:'Add Account',exact:true}).click();
   await management.getByText('Account added.',{exact:true}).waitFor();
+  await management.getByLabel('COOP account code').fill('HTTP-NO-BILL');
+  await management.getByRole('button',{name:'Add Account',exact:true}).click();
+  await management.getByText('Account added.',{exact:true}).waitFor();
   await page.locator('#sql-settings-close').click();
   await page.evaluate(()=>window.genstatReport.ready());
   assert.equal(await coopCell('M26').locator('.value').textContent(),'7.25');
@@ -472,17 +476,23 @@ const db=action=>execFileSync(php,[path.join(root,'tests/coop-phase1-fixture.php
   await page.getByText('Report formulas and SQL values restored successfully.').waitFor();
   assert.equal(await coopCell('M26').getAttribute('data-sql-applied'),'true');
   assert.equal(await coopCell('M26').locator('.value').textContent(),'42.00');
-  assert.equal(await page.locator('#status').textContent(),'Report restored and saved');
+  assert.match(await page.locator('#status').textContent(),/Unsaved changes/);
   await page.reload();
   assert.equal(await coopCell('M26').getAttribute('data-sql-applied'),'true');
   assert.equal(await coopCell('M26').locator('.value').textContent(),'42.00');
   await ready();
   const extra=(await api('accounts-list',{search:'HTTP-EXTRA'})).data.rows[0];
   assert.equal((await api('accounts-remove',{id:extra.ID,expectedArea:cagayancillo,confirmed:true})).status,200);
+  const missingBill=(await api('accounts-list',{search:'HTTP-NO-BILL'})).data.rows[0];
+  const araceli=(await api('accounts-list')).data.areas.find(area=>area.name==='Araceli').id;
+  assert.equal((await api('accounts-transfer',{id:missingBill.ID,expectedArea:cagayancillo,area:araceli,confirmed:true})).status,200);
   await page.locator('#sql-settings-close').click();
   await page.evaluate(()=>window.genstatReport.refreshCoop());
+  assert.equal(await coopCell('J26').locator('.value').textContent(),'0.00');
+  assert.equal(await coopCell('J26').getAttribute('data-sql-applied'),'true');
   assert.equal(await coopCell('M26').locator('.value').textContent(),'40.00');
   await ready();
+  assert.equal((await api('accounts-remove',{id:missingBill.ID,expectedArea:araceli,confirmed:true})).status,200);
   await accountRow(pendingCode).getByRole('cell',{name:'40.00',exact:true}).waitFor();
   await accountRow('03-0152-0325').getByRole('cell',{name:'1407.00',exact:true}).waitFor();
   for(const [code,display] of [['HTTP-ZERO','0.00'],['HTTP-NO-BILL','No billing record']]){

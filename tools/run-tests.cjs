@@ -4,7 +4,7 @@ const {once}=require('events');
 const root=path.resolve(__dirname,'..');
 const aliases=Object.fromEntries(['query-settings-browser','query-calculation-lifecycle','sql-formula-replacement-browser','brookes-point-review-browser'].map(x=>['tests/'+x+'.cjs','tests/query-apply-save-browser.cjs']));
 aliases['tests/ui.cjs']='tests/cell-editing-browser.cjs';
-const unit=['query-settings','query-calculation-settings','sql-formula-replacement','brookes-point','base-report-view','auth-setup','editing-policy','auto-refresh','sync-reconciliation','monthly-worksheets','coop-auto-storage','refresh','formulas','number-format','verify','base-report','workbook-storage'].map(x=>'tests/'+x+'.php').concat(['tests/query-parser.cjs','tests/test-runner.cjs','tests/edit-history.cjs','tests/formula-references.cjs']);
+const unit=['query-settings','query-calculation-settings','sql-formula-replacement','brookes-point','base-report-view','auth-setup','editing-policy','auto-refresh','sync-reconciliation','monthly-worksheets','coop-auto-storage','coop-https-client','coop-summary','refresh','formulas','number-format','verify','base-report','workbook-storage'].map(x=>'tests/'+x+'.php').concat(['tests/query-parser.cjs','tests/test-runner.cjs','tests/edit-history.cjs','tests/formula-references.cjs']);
 const compact=['sql-settings-style','sql-settings-ui','query-calculation-browser','reporting-allowlist-browser','brookes-point-browser','base-report-compact','base-report-browser','recovered-sales-browser'].map(x=>'tests/'+x+'.cjs');
 const browser=compact.concat(['coop-phase1-browser','query-apply-save-browser','cell-editing-browser','undo-resync-browser','headers-browser'].map(x=>'tests/'+x+'.cjs'));
 function plan(files){return [...new Set(files.map(f=>{f=f.replace(/\\/g,'/').replace(/^\.\//,'');return aliases[f]||f;}))];}
@@ -81,7 +81,7 @@ async function main(){
   for(const file of selected){
     let fixture=null,server=null,serverLog=null;
     try{
-      if(!unit.concat(browser).includes(file))throw Error('Unsupported standard suite: '+file);if(['formulas','number-format','verify','base-report'].some(x=>file==='tests/'+x+'.php'))fixture=sandbox(file);
+      if(!unit.concat(browser).includes(file))throw Error('Unsupported standard suite: '+file);if(['formulas','number-format','verify','base-report','coop-summary'].some(x=>file==='tests/'+x+'.php'))fixture=sandbox(file);
       const env={...process.env};
       if(compact.includes(file)){
         fixture=sandbox(file);

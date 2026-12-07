@@ -16,6 +16,8 @@ const COOP_HTTPS_BILLING_NOTES = [
  'retrieval_failure'=>'Unable to retrieve data',
 ];
 
+final class CoopHttpsRetrievalError extends DomainException {}
+
 function coop_https_url(mixed $url): string {
  if(!is_string($url)||strlen($url)>2048||preg_match('/[\x00-\x20\x7f\\\\]/',$url))
   throw new DomainException('Enter a valid HTTPS API URL.');
@@ -41,7 +43,7 @@ function coop_https_addresses(string $host): array {
   if(!coop_public_address($address))throw new DomainException('The HTTPS API hostname resolved to an unapproved address.');
   $addresses[]=$address;
  }
- if(!$addresses)throw new DomainException('Unable to resolve the HTTPS API hostname.');
+ if(!$addresses)throw new CoopHttpsRetrievalError('Unable to resolve the HTTPS API hostname.');
  return array_values(array_unique($addresses));
 }
 
@@ -84,8 +86,8 @@ function coop_https_exchange(string $url,string $host,int $port,array $addresses
   $errno=curl_errno($handle);
   $status=(int)curl_getinfo($handle,CURLINFO_RESPONSE_CODE);
  }finally{curl_close($handle);}
- if($ok===false)throw new DomainException(match(true){
-  $tooLarge=>'Invalid API response. The response is too large.',
+ if($tooLarge)throw new DomainException('Invalid API response. The response is too large.');
+ if($ok===false)throw new CoopHttpsRetrievalError(match(true){
   $errno===28=>'API request timed out.',
   in_array($errno,[51,60,77,83,90,91],true)=>'HTTPS certificate verification failed.',
   default=>'Unable to connect to the HTTPS API.',
@@ -94,10 +96,10 @@ function coop_https_exchange(string $url,string $host,int $port,array $addresses
 }
 
 function coop_https_response(int $status,string $response): array {
+ if(in_array($status,[401,403,503],true))throw new CoopHttpsRetrievalError(
+  $status===503?'Hosted database connection failed.':'Invalid API key or access denied.');
  if($status!==200)throw new DomainException(match($status){
-  401,403=>'Invalid API key or access denied.',
   404=>'API endpoint not found.',
-  503=>'Hosted database connection failed.',
   default=>$status>=300&&$status<400?'The HTTPS API redirected the request.':'Invalid API response.',
  });
  try{$payload=json_decode($response,false,32,JSON_THROW_ON_ERROR);}
@@ -158,6 +160,8 @@ function coop_https_month(array $connection,array $codes,string $month,?callable
     'action'=>'monthly_consumption','ReportMonth'=>$month,'accounts'=>$batch,
    ]);
    $items=$payload['data']??null;
+   if(isset($payload['ReportMonth'])&&$payload['ReportMonth']!==$month)
+    throw new DomainException('API response belongs to a different reporting month.');
    if(($payload['success']??null)!==true||($payload['ReportMonth']??null)!==$month||
      !is_array($items)||!array_is_list($items)||count($items)!==count($batch))
     throw new DomainException('Invalid API response.');
@@ -168,14 +172,24 @@ function coop_https_month(array $connection,array $codes,string $month,?callable
     $code=$item['AcctCode']??null;
     if(!is_string($code)||!isset($expected[$code])||isset($accepted[$code]))
      throw new DomainException('Invalid API response.');
-    $accepted[$code]=coop_https_item($item,true);
+    $result=coop_https_item($item,true);
+    if(array_key_exists('BillMonth',$item)){
+     $billMonth=$item['BillMonth'];
+     if($billMonth!==null&&$billMonth!==$month)
+      throw new DomainException('API billing data belongs to a different reporting month.');
+     if(($result['kwh']!==null)!==($billMonth!==null))
+      throw new DomainException('Invalid API billing month metadata.');
+     $result['billingMonth']=$billMonth;
+    }
+    $accepted[$code]=$result;
    }
    $matches+=$accepted;
    $failed=$failed||in_array('Unable to retrieve data',array_column($accepted,'status'),true)||
     in_array('Unable to retrieve data',array_column($accepted,'billingStatus'),true);
-  }catch(DomainException){
+  }catch(DomainException $e){
    $failed=true;
-   $matches+=array_fill_keys($batch,['status'=>'Unable to retrieve data']);
+   $matches+=array_fill_keys($batch,['status'=>'Unable to retrieve data',
+    'failureReason'=>$e->getMessage(),'allowBillingFallback'=>$e instanceof CoopHttpsRetrievalError]);
   }
  }
  return [$matches,$failed];

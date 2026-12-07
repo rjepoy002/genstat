@@ -29,7 +29,7 @@ try{
  if($post&&!hash_equals($l['sha256'],(string)($body['hash']??'')))throw new RuntimeException('Source changed. Reload before editing.');
  if(!$post||$loading){
   [$context,$calc]=monthly_snapshot_load($l,$draft,$snapshot);
-  $l=monthly_snapshot_layout($l,$context);
+  $l=monthly_snapshot_layout($l,$context,$snapshot!==null);
   $total=$context['total'];$preview=$context['preview'];
   $reportSql=$context;
   $_SESSION['baseSqlManualTargets'][$scope]=$context['sqlTargets'];
@@ -44,6 +44,7 @@ try{
     'values'=>(object)$draft['values'],'formulas'=>(object)$draft['formulas'],'sqlReplacements'=>(object)$draft['sqlReplacements'],
     'sqlSources'=>(object)qs_verified_value_sources($l,$draft['values'],$draft['sqlSources']),
     'sqlTargets'=>(object)$context['sqlTargets'],'configuredRows'=>$context['configuredRows'],'coopSyncWarning'=>$context['coopSyncWarning'],
+    'coopDiagnostics'=>$context['coopDiagnostics']??null,
     'preview'=>(object)$preview,'total'=>(object)$total,'previewToken'=>qs_period_preview_token($l,$preview,$total),
     'calculation'=>$calc,'formulaAudit'=>base_report_formula_audit($l,$draft)]+base_sql_manual_public($l,$context['manual']),JSON_THROW_ON_ERROR);
    exit;
@@ -56,7 +57,7 @@ try{
   if($working!==null){
    if($snapshot)$l['monthlySnapshotWorking']=true;
    $context=$working['context'];
-   $l=monthly_snapshot_layout($l,$context);
+    $l=monthly_snapshot_layout($l,$context,$snapshot!==null);
   }
   if(in_array($body['action']??null,['recovered-sales-load','recovered-sales-save'],true)){
    require_once __DIR__.'/lib/recovered-sales.php';
@@ -83,7 +84,7 @@ try{
   }
   if($working!==null&&$body['action']==='calculate'&&($body['refreshRecoveredSales']??false)===true){
    $context['recovery']=base_report_recovery_state($l);
-   $l=monthly_snapshot_layout($l,$context);
+    $l=monthly_snapshot_layout($l,$context,$snapshot!==null);
    monthly_snapshot_update_working($l,$snapshotRevision,$context);
   }
   if(!$snapshot&&$body['action']==='calculate'&&($body['refreshTotal']??false)===true){$reportSql??=base_report_sql($l,true);$total=$reportSql['total'];}
@@ -185,13 +186,15 @@ try{
   }
   if($reportSql!==null){
    $result['sqlTargets']=(object)$reportSql['sqlTargets'];$result['configuredRows']=$reportSql['configuredRows'];$result['coopSyncWarning']=$reportSql['coopSyncWarning'];
+   $result['coopDiagnostics']=$reportSql['coopDiagnostics'];
    $result['warnings']=array_merge($result['warnings'],$reportSql['sqlWarnings']);
   }
   echo json_encode($result+base_sql_manual_public($l,$l['sqlManualState']??null)+['revision'=>$draft['revision'],'total'=>(object)$total,'previewToken'=>qs_period_preview_token($l,$preview,$total)],JSON_THROW_ON_ERROR);exit;
  }
  $effectiveTotal=base_sql_manual_effective($l,$total);
- $soldUnresolved=in_array(null,$effectiveTotal,true);
- $soldFallback=!$soldUnresolved&&in_array(null,$total,true);
+ $coopRefs=array_fill_keys(array_values($l['coopAreaTargets']),true);
+ $soldUnresolved=in_array(null,array_diff_key($effectiveTotal,$coopRefs),true);
+ $soldFallback=!$soldUnresolved&&in_array(null,array_diff_key($total,$coopRefs),true);
  unset($_SESSION['baseWorksheetUnlock']);
  $_SESSION['baseReportMonth']=$month;$monthLabel=base_report_month_label($month);
 }catch(Throwable $e){
@@ -301,4 +304,4 @@ $headingText=$fullHeading?implode("\n",array_column($areaHeaders[$c]['fragments'
  </form>
 </dialog>
 <dialog id="report-formula-history-dialog" class="fixed inset-0 m-auto w-[min(540px,92vw)] rounded-xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xl backdrop:bg-black/60 dark:border-gs-border dark:bg-gs-surface dark:text-gs-text" aria-labelledby="report-formula-history-title"><form method="dialog"><h2 id="report-formula-history-title" class="m-0 text-lg font-semibold">Formula Edit History</h2><p id="report-formula-history-empty">No manual formula changes have been recorded.</p><ol id="report-formula-history-list" class="space-y-3 break-words p-0"></ol><button autofocus class="rounded-md focus-visible:ring-2">Close</button></form></dialog>
-<script type="application/json" id="report-data"><?=json_encode(['recoveredSales'=>$calc['recoveredSales'],'total'=>(object)$total,'sqlTargets'=>(object)$reportSql['sqlTargets'],'coopSyncWarning'=>$reportSql['coopSyncWarning'],'sqlSources'=>(object)qs_verified_value_sources($l,$draft['values'],$draft['sqlSources']),'preview'=>(object)$preview,'previewToken'=>qs_period_preview_token($l,$preview,$total),'workingId'=>$workingId,'snapshotRevision'=>$snapshotRevision,'savedAt'=>$snapshot['savedAt']??null,'periods'=>$months,'csrf'=>base_report_csrf($month),'month'=>$month,'hash'=>$l['sha256'],'revision'=>$draft['revision'],'values'=>(object)$draft['values'],'formulas'=>(object)$draft['formulas'],'sqlReplacements'=>(object)$draft['sqlReplacements'],'metadata'=>array_map(fn($c)=>$c['metadata'],$s['cells']),'formulaAudit'=>base_report_formula_audit($l,$draft),'warnings'=>$calc['warnings'],'errors'=>$calc['errors']]+base_sql_manual_public($l,$context['manual']),JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_THROW_ON_ERROR)?></script><script src="assets/formula-references.js"></script><script src="assets/base-reference-highlights.js"></script><script src="assets/edit-history.js"></script><script src="assets/worksheet-keys.js"></script><script src="assets/base-report.js"></script><script src="assets/sql-settings.js"></script><script src="assets/coop-registered-accounts.js"></script><script src="assets/coop-phase1.js"></script><script src="assets/recovered-sales.js"></script></body></html>
+<script type="application/json" id="report-data"><?=json_encode(['recoveredSales'=>$calc['recoveredSales'],'total'=>(object)$total,'sqlTargets'=>(object)$reportSql['sqlTargets'],'coopSyncWarning'=>$reportSql['coopSyncWarning'],'coopDiagnostics'=>$reportSql['coopDiagnostics']??null,'sqlSources'=>(object)qs_verified_value_sources($l,$draft['values'],$draft['sqlSources']),'preview'=>(object)$preview,'previewToken'=>qs_period_preview_token($l,$preview,$total),'workingId'=>$workingId,'snapshotRevision'=>$snapshotRevision,'savedAt'=>$snapshot['savedAt']??null,'periods'=>$months,'csrf'=>base_report_csrf($month),'month'=>$month,'hash'=>$l['sha256'],'revision'=>$draft['revision'],'values'=>(object)$draft['values'],'formulas'=>(object)$draft['formulas'],'sqlReplacements'=>(object)$draft['sqlReplacements'],'metadata'=>array_map(fn($c)=>$c['metadata'],$s['cells']),'formulaAudit'=>base_report_formula_audit($l,$draft),'warnings'=>$calc['warnings'],'errors'=>$calc['errors']]+base_sql_manual_public($l,$context['manual']),JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_THROW_ON_ERROR)?></script><script src="assets/formula-references.js"></script><script src="assets/base-reference-highlights.js"></script><script src="assets/edit-history.js"></script><script src="assets/worksheet-keys.js"></script><script src="assets/base-report.js"></script><script src="assets/sql-settings.js"></script><script src="assets/coop-registered-accounts.js"></script><script src="assets/coop-phase1.js"></script><script src="assets/recovered-sales.js"></script></body></html>

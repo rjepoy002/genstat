@@ -47,14 +47,19 @@ function base_sql_manual_cache(array $layout,array $values,array $targets,?array
 function base_sql_manual_latest(array $layout,array $state): array {
  $latest=[];
  foreach($state['latest'] as $ref=>$entry)
-  if(!isset($layout['sqlManualTargets'])||($layout['sqlManualTargets'][$ref]??null)===$entry['source'])
+  if(($entry['source']!=='coop-registered-accounts'||!empty($layout['legacyCoopSnapshot']))&&
+     (!isset($layout['sqlManualTargets'])||($layout['sqlManualTargets'][$ref]??null)===$entry['source']))
    $latest[$ref]=$entry['value'];
- return $latest;
+ return !empty($layout['legacyCoopSnapshot'])?$latest+($layout['coopTotals']??[]):($layout['coopTotals']??[])+$latest;
 }
 function base_sql_manual_effective(array $layout,array $total): array {
  if(!isset($layout['reportMonth']))return $total;
  $state=$layout['sqlManualState']??base_sql_manual_state($layout);
- $latest=base_sql_manual_latest($layout,$state);
+ // COOP totals come from the validated report overlay. The generic latest
+ // cache remains available only when replaying an existing legacy snapshot.
+ $effectiveLayout=$layout;
+ unset($effectiveLayout['coopTotals']);
+ $latest=base_sql_manual_latest($effectiveLayout,$state);
  foreach($state['overrides'] as $ref=>$entry)$latest[$ref]=$entry['value'];
  return $latest+$total;
 }
@@ -79,7 +84,10 @@ function base_sql_manual_edit(array $layout,string $action,string $ref,array $bo
   if(!isset($layout['monthlySnapshotWorking'])&&base_report_read_draft($layout)['revision']!==$body['revision'])
    throw new RuntimeException('Another window saved this report. Reload before editing.');
   $before=$state['overrides'][$ref]??null;
-  $latest=$state['latest'][$ref]['value']??null;
+  $stored=$state['latest'][$ref]??[];
+  if(($layout['sqlManualTargets'][$ref]??null)==='coop-registered-accounts'&&empty($layout['legacyCoopSnapshot']))
+   $stored=['value'=>$layout['coopTotals'][$ref]??null,'source'=>'coop-registered-accounts'];
+  $latest=$stored['value']??null;
   $undoEpoch=$state['undoEpoch'][$ref]??null;
   $now=gmdate('c');
   if($action==='undo-sql-manual'){
@@ -90,7 +98,7 @@ function base_sql_manual_edit(array $layout,string $action,string $ref,array $bo
   }elseif($action==='restore-sql-value'){
    if(!$before)throw new RuntimeException('Select a manually overridden SQL cell.');
    if(($body['overrideId']??null)!==$before['id'])throw new RuntimeException('The manual value changed. Review it before restoring SQL.');
-   if(!base_sql_manual_number($latest)||$source!==($state['latest'][$ref]['source']??null))
+   if(!base_sql_manual_number($latest)||$source!==($stored['source']??null))
     throw new RuntimeException('No valid SQL value is available. The manual value was kept.');
    $after=null;
    $event='RESTORED';
@@ -99,9 +107,9 @@ function base_sql_manual_edit(array $layout,string $action,string $ref,array $bo
    $value=$body['content']??null;
    if(!is_string($value)||!base_sql_manual_number(trim($value)))throw new RuntimeException('Enter a valid numeric value.');
    $value=trim($value);
-   if(!$before&&(!$source||($source!==($state['latest'][$ref]['source']??null)&&!base_sql_manual_number($proof))))
+   if(!$before&&(!$source||(!($source===($stored['source']??null)&&base_sql_manual_number($latest))&&!base_sql_manual_number($proof))))
     throw new RuntimeException('Select a cell with a valid SQL value.');
-   if($source&&$source!==($state['latest'][$ref]['source']??null)&&base_sql_manual_number($proof)){
+   if($source&&($source!==($stored['source']??null)||!base_sql_manual_number($latest))&&base_sql_manual_number($proof)){
     $latest=(string)$proof;
     $state['latest'][$ref]=['value'=>$latest,'source'=>$source];
    }
